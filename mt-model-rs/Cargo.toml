@@ -1,0 +1,9 @@
+[package]
+name = "mt-model-rs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mt-rs = { version = "*", path = "../mt-rs", features = ["dynamic"] }
+serde = "1"
+serde_json = "1"

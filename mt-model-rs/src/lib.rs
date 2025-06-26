@@ -1,0 +1,116 @@
+use std::collections::HashMap;
+
+use mt_rs::{Block, value::ValueType};
+
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Position {
+    pub x: i64,
+    pub y: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockInfo {
+    pos: Position,
+    name: Option<String>,
+    id: u64,
+}
+
+#[derive(Debug)]
+pub struct ModelBlock {
+    block: Box<dyn Block>,
+    info: BlockInfo,
+}
+
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PortIdentifier {
+    block: u64,
+    port: u64,
+}
+
+#[derive(Debug)]
+pub struct ModelError;
+
+#[derive(Debug)]
+pub struct Model {
+    blocks: HashMap<u64, ModelBlock>,
+    connections: Vec<(PortIdentifier, PortIdentifier)>,
+}
+
+impl Model {
+    pub fn add_block(&mut self, block: ModelBlock) -> Result<u64, ModelError> {
+        for i in 1..u64::MAX {
+            match self.blocks.entry(i) {
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    e.insert(block);
+                    return Ok(i);
+                }
+                _ => (),
+            };
+        }
+
+        Err(ModelError)
+    }
+
+    pub fn remove_block(&mut self, id: u64) -> Result<(), ModelError> {
+        match self.blocks.remove(&id) {
+            Some(_) => Ok(()),
+            None => Err(ModelError),
+        }
+    }
+
+    pub fn get_block(&self, id: u64) -> Result<&ModelBlock, ModelError> {
+        match self.blocks.get(&id) {
+            Some(x) => Ok(x),
+            None => Err(ModelError),
+        }
+    }
+
+    pub fn get_block_mut(&mut self, id: u64) -> Result<&mut ModelBlock, ModelError> {
+        match self.blocks.get_mut(&id) {
+            Some(x) => Ok(x),
+            None => Err(ModelError),
+        }
+    }
+
+    pub fn add_connection(&mut self, connection: (PortIdentifier, PortIdentifier)) {
+        todo!()
+    }
+
+    pub fn add_input_port(&mut self, val: ValueType) -> Result<u64, ModelError> {
+        todo!()
+    }
+
+    pub fn change_input_port(&mut self, num: u64, val: ValueType) -> Result<u64, ModelError> {
+        todo!()
+    }
+
+    pub fn remove_input_port(&mut self, num: u64) -> Result<u64, ModelError> {
+        todo!()
+    }
+}
+
+#[derive(Debug)]
+pub struct ModelExecutor {
+    blocks: Vec<Box<dyn Block>>,
+    connections: HashMap<usize, (u64, u64)>,
+}
+
+impl Block for ModelExecutor {
+    fn init(&mut self) {
+        for b in self.blocks.iter_mut() {
+            b.init();
+        }
+    }
+
+    fn step(&mut self) {
+        for b in self.blocks.iter_mut() {
+            b.step();
+        }
+    }
+
+    fn reset(&mut self) {
+        for b in self.blocks.iter_mut() {
+            b.reset();
+        }
+    }
+}
