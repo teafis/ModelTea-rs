@@ -1,4 +1,6 @@
 #[cfg(feature = "dynamic")]
+use crate::dynamic::{BlockInfo, generate_all_funcs};
+#[cfg(feature = "dynamic")]
 use crate::dynamic::{DynamicBlock, DynamicError, DynamicParameter, DynamicPort};
 use crate::{
     Block,
@@ -6,6 +8,18 @@ use crate::{
 };
 #[cfg(feature = "dynamic")]
 use alloc::{format, string::String, vec, vec::Vec};
+
+#[cfg(feature = "dynamic")]
+pub const CONSTANT_INFO: BlockInfo = const {
+    BlockInfo {
+        name: "const",
+        num_input: 0,
+        num_output: 1,
+        uses_ts: false,
+        takes_argument: true,
+        map_funcs: generate_all_funcs!(ConstantBlock),
+    }
+};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ConstantBlock<T: ModelValue> {

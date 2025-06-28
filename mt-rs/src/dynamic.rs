@@ -2,18 +2,11 @@ extern crate std;
 
 use crate::{
     Block,
-    blocks::{AddBlock, ConstantBlock, SubtractBlock},
+    blocks::{ADD_BLOCK, CONSTANT_INFO, DIV_BLOCK, MOD_BLOCK, MUL_BLOCK, SUB_BLOCK},
     value::{Value, ValueType, ValueTypeMismatch},
 };
-use alloc::{
-    boxed::Box,
-    string::{String, ToString},
-    vec::Vec,
-};
-use std::{
-    collections::HashMap,
-    sync::{Arc, LazyLock},
-};
+use alloc::{boxed::Box, string::String, vec::Vec};
+use std::{collections::HashMap, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DynamicError;
@@ -68,37 +61,8 @@ pub trait DynamicBlock: Block {
     fn get_outport(&mut self, port: usize) -> Result<Value, DynamicError>;
 }
 
-type BlockFunc = Arc<dyn Fn() -> Box<dyn DynamicBlock> + Sync + Send>;
-type BlockMap = HashMap<&'static str, HashMap<&'static str, BlockFunc>>;
-
-macro_rules! generate_block_functions {
-    ( $name:expr, $block:ident, $($t:ident),* ) => {
-        ($name, HashMap::<&'static str, BlockFunc>::from([
-        $(
-        (stringify!($t), Arc::new(|| { Box::new($block::<$t>::default()) as Box<dyn DynamicBlock> }) as BlockFunc),
-        )*
-        ]))
-    };
-}
-
-macro_rules! generate_block_functions_num {
-    ( $name:expr, $block:ident ) => {
-        generate_block_functions!(
-            $name, $block, u8, u16, u32, u64, i8, i16, i32, i64, f32, f64
-        )
-    };
-}
-
-macro_rules! generate_block_functions_all {
-    ( $name:expr, $block:ident ) => {
-        generate_block_functions!(
-            $name, $block, u8, u16, u32, u64, i8, i16, i32, i64, f32, f64, bool
-        )
-    };
-}
-
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct BasicTypeMask(u32);
+pub struct BasicTypeMask(pub(crate) u32);
 
 impl BasicTypeMask {
     const MAPPING: &[(u32, ValueType)] = &[
@@ -144,6 +108,49 @@ impl BasicTypeMask {
         vals
     }
 
+    pub const fn has_type(&self, t: ValueType) -> bool {
+        let mut i = 0;
+        while i < Self::MAPPING.len() {
+            let (msk, it) = Self::MAPPING[i];
+            if (t as u32) == (it as u32) {
+                return (self.0 & msk) != 0;
+            }
+            i += 1;
+        }
+
+        false
+    }
+
+    pub const fn to_value_type(&self) -> Option<ValueType> {
+        let vals = self.0.count_ones();
+        if vals == 0 {
+            None
+        } else if vals == 1 {
+            let mut i = 0;
+            while i < Self::MAPPING.len() {
+                if (self.0 & Self::MAPPING[i].0) != 0 {
+                    return Some(Self::MAPPING[i].1);
+                }
+                i += 1;
+            }
+
+            panic!("no valid mapping found");
+        } else {
+            panic!("unsupported number of entries");
+        }
+    }
+
+    pub const fn from_value_type(t: ValueType) -> Self {
+        let mut j = 0;
+        while j < Self::MAPPING.len() {
+            if (t as u32) == (Self::MAPPING[j].1 as u32) {
+                return Self(Self::MAPPING[j].0);
+            }
+            j += 1;
+        }
+        panic!("type not found!");
+    }
+
     pub const fn from_value_types(types: &[ValueType]) -> Self {
         let mut i = 0;
         let mut mask = 0;
@@ -163,39 +170,144 @@ impl BasicTypeMask {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 pub struct BlockInfo {
     pub name: &'static str,
     pub uses_ts: bool,
     pub takes_argument: bool,
-    pub type_mask: BasicTypeMask,
     pub num_input: usize,
     pub num_output: usize,
+    pub map_funcs: BlockFuncs,
 }
 
-static BLOCK_NAMES: LazyLock<BlockMap> = LazyLock::<BlockMap>::new(|| {
-    let mut map = HashMap::new();
+pub type BlockFunc = fn() -> Box<dyn DynamicBlock>;
 
-    let map_vals = [
-        generate_block_functions_num!("add", AddBlock),
-        generate_block_functions_num!("sub", SubtractBlock),
-        generate_block_functions_all!("const", ConstantBlock),
-    ];
+#[derive(Copy, Clone)]
+pub struct BlockFuncs {
+    pub(crate) create_u8: Option<BlockFunc>,
+    pub(crate) create_u16: Option<BlockFunc>,
+    pub(crate) create_u32: Option<BlockFunc>,
+    pub(crate) create_u64: Option<BlockFunc>,
+    pub(crate) create_i8: Option<BlockFunc>,
+    pub(crate) create_i16: Option<BlockFunc>,
+    pub(crate) create_i32: Option<BlockFunc>,
+    pub(crate) create_i64: Option<BlockFunc>,
+    pub(crate) create_f32: Option<BlockFunc>,
+    pub(crate) create_f64: Option<BlockFunc>,
+    pub(crate) create_bool: Option<BlockFunc>,
+}
 
-    for (name, funcs) in map_vals.into_iter() {
-        map.insert(name, funcs);
+impl BlockFuncs {
+    const fn get_func_for_type(&self, ty: ValueType) -> Option<BlockFunc> {
+        match ty {
+            ValueType::BOOL => self.create_bool,
+            ValueType::U8 => self.create_u8,
+            ValueType::U16 => self.create_u16,
+            ValueType::U32 => self.create_u32,
+            ValueType::U64 => self.create_u64,
+            ValueType::I8 => self.create_i8,
+            ValueType::I16 => self.create_i16,
+            ValueType::I32 => self.create_i32,
+            ValueType::I64 => self.create_i64,
+            ValueType::F32 => self.create_f32,
+            ValueType::F64 => self.create_f64,
+        }
     }
 
-    map
-});
-
-pub fn create_block(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
-    if let Some(block) = BLOCK_NAMES.get(name) {
-        if let Some(f) = block.get(ty.to_string().to_lowercase().as_str()) {
+    pub fn create_func(&self, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
+        if let Some(f) = self.get_func_for_type(ty) {
             Ok(f())
         } else {
             Err(DynamicError)
         }
+    }
+
+    pub const fn type_mask(&self) -> BasicTypeMask {
+        let mut mask = 0;
+        let mut i = 0;
+
+        while i < BasicTypeMask::MAPPING.len() {
+            let t = BasicTypeMask::MAPPING[i].1;
+            if let Some(_) = self.get_func_for_type(t) {
+                mask |= BasicTypeMask::from_value_type(t).0;
+            }
+            i += 1;
+        }
+
+        BasicTypeMask(mask)
+    }
+}
+
+macro_rules! gen_block_func {
+    ($block:ident, $t:ty) => {
+        const { Some(|| alloc::boxed::Box::new($block::<$t>::default())) }
+    };
+}
+
+macro_rules! generate_numeric_funcs {
+    ( $block:ident ) => {
+        const {
+            use $crate::dynamic::gen_block_func;
+            $crate::dynamic::BlockFuncs {
+                create_u8: gen_block_func!($block, u8),
+                create_u16: gen_block_func!($block, u16),
+                create_u32: gen_block_func!($block, u32),
+                create_u64: gen_block_func!($block, u64),
+                create_i8: gen_block_func!($block, i8),
+                create_i16: gen_block_func!($block, i16),
+                create_i32: gen_block_func!($block, i32),
+                create_i64: gen_block_func!($block, i64),
+                create_f32: gen_block_func!($block, f32),
+                create_f64: gen_block_func!($block, f64),
+                create_bool: None,
+            }
+        }
+    };
+}
+
+macro_rules! generate_all_funcs {
+    ( $block:ident ) => {
+        const {
+            use $crate::dynamic::gen_block_func;
+            $crate::dynamic::BlockFuncs {
+                create_u8: gen_block_func!($block, u8),
+                create_u16: gen_block_func!($block, u16),
+                create_u32: gen_block_func!($block, u32),
+                create_u64: gen_block_func!($block, u64),
+                create_i8: gen_block_func!($block, i8),
+                create_i16: gen_block_func!($block, i16),
+                create_i32: gen_block_func!($block, i32),
+                create_i64: gen_block_func!($block, i64),
+                create_f32: gen_block_func!($block, f32),
+                create_f64: gen_block_func!($block, f64),
+                create_bool: gen_block_func!($block, bool),
+            }
+        }
+    };
+}
+
+pub(crate) use gen_block_func;
+pub(crate) use generate_all_funcs;
+pub(crate) use generate_numeric_funcs;
+
+static BLOCKS: LazyLock<HashMap<&'static str, &'static BlockInfo>> =
+    LazyLock::<HashMap<&'static str, &'static BlockInfo>>::new(|| {
+        HashMap::from(
+            [
+                &ADD_BLOCK,
+                &SUB_BLOCK,
+                &MUL_BLOCK,
+                &DIV_BLOCK,
+                &MOD_BLOCK,
+                &CONSTANT_INFO,
+            ]
+            .map(|v| (v.name, v)),
+        )
+    });
+
+pub fn create_block(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
+    if let Some(block) = BLOCKS.get(name) {
+        block.map_funcs.create_func(ty)
     } else {
         Err(DynamicError)
     }
@@ -203,13 +315,39 @@ pub fn create_block(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, 
 
 #[cfg(test)]
 mod test {
-    use crate::dynamic::create_block;
+    use crate::{
+        dynamic::{BLOCKS, create_block},
+        value::ValueType,
+    };
+
+    #[test]
+    fn test_block_types() {
+        for (bn, bi) in BLOCKS.iter() {
+            let msk = bi.map_funcs.type_mask();
+
+            for t in ValueType::ALL_TYPES.iter().copied() {
+                if msk.has_type(t) {
+                    assert!(create_block(bn, t).is_ok());
+                } else {
+                    assert!(create_block(bn, t).is_err());
+                }
+            }
+        }
+    }
 
     #[test]
     fn create_add_block() {
-        assert!(create_block("add", crate::value::ValueType::F32).is_ok());
-        assert!(create_block("add", crate::value::ValueType::U32).is_ok());
-        assert!(create_block("add", crate::value::ValueType::I8).is_ok());
-        assert!(create_block("add", crate::value::ValueType::BOOL).is_err());
+        assert!(create_block("add", ValueType::F32).is_ok());
+        assert!(create_block("add", ValueType::U32).is_ok());
+        assert!(create_block("add", ValueType::I8).is_ok());
+        assert!(create_block("add", ValueType::BOOL).is_err());
+    }
+
+    #[test]
+    fn create_sub_block() {
+        assert!(create_block("sub", ValueType::F32).is_ok());
+        assert!(create_block("sub", ValueType::U32).is_ok());
+        assert!(create_block("sub", ValueType::I8).is_ok());
+        assert!(create_block("sub", ValueType::BOOL).is_err());
     }
 }

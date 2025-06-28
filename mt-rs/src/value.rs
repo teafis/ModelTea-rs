@@ -5,7 +5,7 @@ use alloc::string::ToString;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ValueTypeMismatch;
 
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 #[repr(u32)]
 pub enum ValueType {
     BOOL,
@@ -19,6 +19,22 @@ pub enum ValueType {
     U64,
     F32,
     F64,
+}
+
+impl ValueType {
+    pub const ALL_TYPES: &[ValueType] = &[
+        ValueType::BOOL,
+        ValueType::I8,
+        ValueType::U8,
+        ValueType::I16,
+        ValueType::U16,
+        ValueType::I32,
+        ValueType::U32,
+        ValueType::I64,
+        ValueType::U64,
+        ValueType::F32,
+        ValueType::F64,
+    ];
 }
 
 impl Display for ValueType {
