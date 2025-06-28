@@ -1,0 +1,11 @@
+[package]
+name = "mt-c"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mt-rs = { version = "*", path = "../mt-rs", features = ["dynamic"] }
+mt-model-rs = { version = "*", path = "../mt-model-rs" }
