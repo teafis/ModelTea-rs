@@ -14,10 +14,9 @@ macro_rules! gen_arith_block {
         #[cfg(feature = "dynamic")]
         pub const $info_name: BlockInfo = BlockInfo {
             name: $name,
-            uses_ts: false,
+            arguments: &[],
             num_input: 2,
             num_output: 1,
-            takes_argument: false,
             map_funcs: generate_numeric_funcs!($arith_name),
         };
 

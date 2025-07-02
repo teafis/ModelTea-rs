@@ -5,6 +5,9 @@ use alloc::string::ToString;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ValueTypeMismatch;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ValueConversionError;
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 #[repr(u32)]
 pub enum ValueType {
@@ -71,22 +74,111 @@ pub enum Value {
     F64(f64),
 }
 
+macro_rules! foreach_value {
+    ($v:ident, $id:ident, $e:expr) => {
+        match $v {
+            Self::BOOL($id) => $e,
+            Self::U8($id) => $e,
+            Self::I8($id) => $e,
+            Self::U16($id) => $e,
+            Self::I16($id) => $e,
+            Self::U32($id) => $e,
+            Self::I32($id) => $e,
+            Self::U64($id) => $e,
+            Self::I64($id) => $e,
+            Self::F32($id) => $e,
+            Self::F64($id) => $e,
+        }
+    };
+}
+
+impl Value {
+    pub fn get_type(&self) -> ValueType {
+        match self {
+            Self::BOOL(_) => ValueType::BOOL,
+            Self::U8(_) => ValueType::U8,
+            Self::I8(_) => ValueType::I8,
+            Self::U16(_) => ValueType::U16,
+            Self::I16(_) => ValueType::I16,
+            Self::U32(_) => ValueType::U32,
+            Self::I32(_) => ValueType::I32,
+            Self::U64(_) => ValueType::U64,
+            Self::I64(_) => ValueType::I64,
+            Self::F32(_) => ValueType::F32,
+            Self::F64(_) => ValueType::F64,
+        }
+    }
+
+    pub fn into_type(self, new_type: ValueType) -> Result<Self, ValueConversionError> {
+        macro_rules! generic_conversion {
+            ($id:ident, $v:expr, $mac:ident, $zero:literal) => {
+                match $id {
+                    ValueType::BOOL => Ok(Self::BOOL($v != $zero)),
+                    ValueType::U8 => Ok(Self::U8($mac!($v) as u8)),
+                    ValueType::I8 => Ok(Self::I8($mac!($v) as i8)),
+                    ValueType::U16 => Ok(Self::U16($mac!($v) as u16)),
+                    ValueType::I16 => Ok(Self::I16($mac!($v) as i16)),
+                    ValueType::U32 => Ok(Self::U32($mac!($v) as u32)),
+                    ValueType::I32 => Ok(Self::I32($mac!($v) as i32)),
+                    ValueType::U64 => Ok(Self::U64($mac!($v) as u64)),
+                    ValueType::I64 => Ok(Self::I64($mac!($v) as i64)),
+                    ValueType::F32 => Ok(Self::F32($mac!($v) as f32)),
+                    ValueType::F64 => Ok(Self::F64($mac!($v) as f64)),
+                }
+            };
+        }
+
+        macro_rules! bool_to_num {
+            ($v:expr) => {
+                if $v { 1 } else { 0 }
+            };
+        }
+
+        macro_rules! passthrough {
+            ($v:expr) => {
+                $v
+            };
+        }
+
+        macro_rules! bool_conversion {
+            ($id:ident, $v:expr) => {
+                generic_conversion!($id, $v, bool_to_num, false)
+            };
+        }
+
+        macro_rules! integer_conversion {
+            ($id:ident, $v:expr) => {
+                generic_conversion!($id, $v, passthrough, 0)
+            };
+        }
+
+        macro_rules! float_conversion {
+            ($id:ident, $v:expr) => {
+                generic_conversion!($id, $v, passthrough, 0.0)
+            };
+        }
+
+        match self {
+            Self::BOOL(v) => bool_conversion!(new_type, v),
+            Self::U8(v) => integer_conversion!(new_type, v),
+            Self::I8(v) => integer_conversion!(new_type, v),
+            Self::U16(v) => integer_conversion!(new_type, v),
+            Self::I16(v) => integer_conversion!(new_type, v),
+            Self::U32(v) => integer_conversion!(new_type, v),
+            Self::I32(v) => integer_conversion!(new_type, v),
+            Self::U64(v) => integer_conversion!(new_type, v),
+            Self::I64(v) => integer_conversion!(new_type, v),
+            Self::F32(v) => float_conversion!(new_type, v),
+            Self::F64(v) => float_conversion!(new_type, v),
+        }
+    }
+}
+
 #[cfg(feature = "dynamic")]
 impl Display for Value {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::BOOL(v) => write!(f, "{v}"),
-            Self::I8(v) => write!(f, "{v}"),
-            Self::U8(v) => write!(f, "{v}"),
-            Self::I16(v) => write!(f, "{v}"),
-            Self::U16(v) => write!(f, "{v}"),
-            Self::I32(v) => write!(f, "{v}"),
-            Self::U32(v) => write!(f, "{v}"),
-            Self::I64(v) => write!(f, "{v}"),
-            Self::U64(v) => write!(f, "{v}"),
-            Self::F32(v) => write!(f, "{v}"),
-            Self::F64(v) => write!(f, "{v}"),
-        }
+        let t = self.get_type();
+        foreach_value!(self, v, write!(f, "{t}:{v}"))
     }
 }
 
@@ -95,7 +187,17 @@ impl TryFrom<&str> for Value {
     type Error = ValueTypeMismatch;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        panic!()
+        if let Some(v) = value.strip_prefix("bool:")
+            && let Ok(val) = v.parse::<bool>()
+        {
+            Ok(Self::BOOL(val))
+        } else if let Some(v) = value.strip_prefix("u8:")
+            && let Ok(val) = v.parse::<u8>()
+        {
+            Ok(Self::U8(val))
+        } else {
+            Err(ValueTypeMismatch)
+        }
     }
 }
 
@@ -119,6 +221,17 @@ macro_rules! value_from {
                 }
             }
         }
+
+        impl ModelValue for $t {
+            fn get_value_type() -> ValueType {
+                ValueType::$e
+            }
+
+            #[cfg(feature = "dynamic")]
+            fn as_value(&self) -> Value {
+                Value::$e(*self)
+            }
+        }
     };
 }
 
@@ -133,124 +246,3 @@ value_from!(i64, I64);
 value_from!(u64, U64);
 value_from!(f32, F32);
 value_from!(f64, F64);
-
-impl ModelValue for bool {
-    fn get_value_type() -> ValueType {
-        ValueType::BOOL
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::BOOL(*self)
-    }
-}
-
-impl ModelValue for i8 {
-    fn get_value_type() -> ValueType {
-        ValueType::I8
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::I8(*self)
-    }
-}
-
-impl ModelValue for u8 {
-    fn get_value_type() -> ValueType {
-        ValueType::U8
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::U8(*self)
-    }
-}
-
-impl ModelValue for i16 {
-    fn get_value_type() -> ValueType {
-        ValueType::I16
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::I16(*self)
-    }
-}
-
-impl ModelValue for u16 {
-    fn get_value_type() -> ValueType {
-        ValueType::U16
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::U16(*self)
-    }
-}
-
-impl ModelValue for i32 {
-    fn get_value_type() -> ValueType {
-        ValueType::I32
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::I32(*self)
-    }
-}
-
-impl ModelValue for u32 {
-    fn get_value_type() -> ValueType {
-        ValueType::U32
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::U32(*self)
-    }
-}
-
-impl ModelValue for i64 {
-    fn get_value_type() -> ValueType {
-        ValueType::I64
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::I64(*self)
-    }
-}
-
-impl ModelValue for u64 {
-    fn get_value_type() -> ValueType {
-        ValueType::U64
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::U64(*self)
-    }
-}
-
-impl ModelValue for f32 {
-    fn get_value_type() -> ValueType {
-        ValueType::F32
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::F32(*self)
-    }
-}
-
-impl ModelValue for f64 {
-    fn get_value_type() -> ValueType {
-        ValueType::F64
-    }
-
-    #[cfg(feature = "dynamic")]
-    fn as_value(&self) -> Value {
-        Value::F64(*self)
-    }
-}

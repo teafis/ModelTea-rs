@@ -1,6 +1,10 @@
 use std::collections::HashMap;
 
-use mt_rs::{Block, value::ValueType};
+use mt_rs::{
+    Block,
+    dynamic::create_block,
+    value::{Value, ValueType},
+};
 
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {

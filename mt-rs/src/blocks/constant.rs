@@ -11,12 +11,13 @@ use alloc::{format, string::String, vec, vec::Vec};
 
 #[cfg(feature = "dynamic")]
 pub const CONSTANT_INFO: BlockInfo = const {
+    use crate::dynamic::ArgumentType;
+
     BlockInfo {
         name: "const",
         num_input: 0,
         num_output: 1,
-        uses_ts: false,
-        takes_argument: true,
+        arguments: &[ArgumentType::Constant],
         map_funcs: generate_all_funcs!(ConstantBlock),
     }
 };

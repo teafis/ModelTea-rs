@@ -3,9 +3,10 @@ extern crate std;
 use crate::{
     Block,
     blocks::{ADD_BLOCK, CONSTANT_INFO, DIV_BLOCK, MOD_BLOCK, MUL_BLOCK, SUB_BLOCK},
-    value::{Value, ValueType, ValueTypeMismatch},
+    value::{ModelValue, Value, ValueType, ValueTypeMismatch},
 };
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
+use core::cell::RefCell;
 use std::{collections::HashMap, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,10 +43,11 @@ impl DynamicPort {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum DynamicParameter {
     TimeStep(f64),
     ConstantVal(Value),
+    Pointer(ValuePointer),
 }
 
 pub trait DynamicBlock: Block {
@@ -170,11 +172,53 @@ impl BasicTypeMask {
     }
 }
 
+pub enum ArgumentType {
+    TimeStep,
+    Constant,
+    Pointer,
+}
+
+#[derive(Clone, PartialEq, PartialOrd)]
+pub enum ValuePointer {
+    BOOL(Rc<RefCell<bool>>),
+    I8(Rc<RefCell<i8>>),
+    U8(Rc<RefCell<u8>>),
+    I16(Rc<RefCell<i16>>),
+    U16(Rc<RefCell<u16>>),
+    I32(Rc<RefCell<i32>>),
+    U32(Rc<RefCell<u32>>),
+    I64(Rc<RefCell<i64>>),
+    U64(Rc<RefCell<u64>>),
+    F32(Rc<RefCell<f32>>),
+    F64(Rc<RefCell<f64>>),
+}
+
+impl ValuePointer {
+    pub fn of_type<T: ModelValue>(&self) -> Result<Rc<RefCell<T>>, ValueTypeMismatch> {
+        let t = T::get_value_type();
+        let r: *const Rc<RefCell<T>> = match self {
+            Self::BOOL(v) if matches!(t, ValueType::BOOL) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::U8(v) if matches!(t, ValueType::U8) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::I8(v) if matches!(t, ValueType::I8) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::U16(v) if matches!(t, ValueType::U16) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::I16(v) if matches!(t, ValueType::I16) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::U32(v) if matches!(t, ValueType::U32) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::I32(v) if matches!(t, ValueType::I32) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::U64(v) if matches!(t, ValueType::U64) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::I64(v) if matches!(t, ValueType::I64) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::F32(v) if matches!(t, ValueType::F32) => &raw const *v as *const Rc<RefCell<T>>,
+            Self::F64(v) if matches!(t, ValueType::F64) => &raw const *v as *const Rc<RefCell<T>>,
+            _ => return Err(ValueTypeMismatch),
+        };
+
+        Ok((unsafe { &*r }).clone())
+    }
+}
+
 #[derive(Clone)]
 pub struct BlockInfo {
     pub name: &'static str,
-    pub uses_ts: bool,
-    pub takes_argument: bool,
+    pub arguments: &'static [ArgumentType],
     pub num_input: usize,
     pub num_output: usize,
     pub map_funcs: BlockFuncs,
