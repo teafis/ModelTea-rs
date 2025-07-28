@@ -1,7 +1,6 @@
 #![no_std]
 
 use core::fmt::Debug;
-mod block_info;
 pub mod blocks;
 #[cfg(feature = "dynamic")]
 pub mod dynamic;

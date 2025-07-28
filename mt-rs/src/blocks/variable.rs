@@ -10,7 +10,7 @@ use crate::{
 use alloc::{format, string::String, vec, vec::Vec};
 
 #[cfg(feature = "dynamic")]
-pub const INFO: BlockInfo = const {
+pub const VARIABLE_BLOCK: BlockInfo = const {
     use crate::dynamic::ArgumentType;
 
     BlockInfo {
@@ -24,13 +24,17 @@ pub const INFO: BlockInfo = const {
 
 #[derive(Debug, Default, Clone)]
 pub struct VariableBlock<T: ModelValue> {
-    ptr: alloc::rc::Rc<core::cell::RefCell<T>>,
+    ptr: *mut T,
     pub value: T,
 }
 
 impl<T: ModelValue> Block for VariableBlock<T> {
     fn reset(&mut self) {
-        self.value = *self.ptr.borrow();
+        if !self.ptr.is_null() {
+            self.value = unsafe { *self.ptr };
+        } else {
+            panic!("unexpected null pointer");
+        }
     }
 
     fn step(&mut self) {
@@ -86,9 +90,7 @@ impl<T: ModelValue> DynamicBlock for VariableBlock<T> {
 
 #[cfg(test)]
 mod test {
-    use core::cell::RefCell;
-
-    use alloc::rc::Rc;
+    use alloc::boxed::Box;
 
     use crate::{
         Block,
@@ -99,18 +101,45 @@ mod test {
     #[test]
     fn test_simple_pointer() {
         let mut block = VariableBlock::<u32>::default();
-        let val = Rc::new(RefCell::new(0u32));
+        static mut TEST_VAL: u32 = 0u32;
         block
-            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(val.clone())))
+            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(
+                &raw mut TEST_VAL,
+            )))
             .unwrap();
 
         block.step();
 
-        assert_eq!(block.value, *val.borrow());
+        assert_eq!(block.value, unsafe { TEST_VAL });
 
-        *val.borrow_mut() = 5;
+        unsafe { TEST_VAL = 5 };
         block.step();
 
-        assert_eq!(block.value, *val.borrow());
+        assert_eq!(block.value, unsafe { TEST_VAL });
+    }
+
+    #[test]
+    fn test_box_pointer() {
+        let mut block = VariableBlock::<u32>::default();
+        let mut val = Box::new(0u32);
+        let mut ptr = Box::into_raw(val);
+
+        block
+            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr)))
+            .unwrap();
+        block.step();
+
+        val = unsafe { Box::from_raw(ptr) };
+        assert_eq!(block.value, *val);
+        *val = 5;
+        ptr = Box::into_raw(val);
+
+        block
+            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr)))
+            .unwrap();
+        block.step();
+
+        let val = unsafe { Box::from_raw(ptr) };
+        assert_eq!(block.value, *val);
     }
 }

@@ -91,17 +91,21 @@ impl Model {
     pub fn remove_input_port(&mut self, num: u64) -> Result<u64, ModelError> {
         todo!()
     }
+
+    pub fn compile(&self) -> Result<Box<CompiledModel>, ModelError> {
+        todo!()
+    }
 }
 
 #[derive(Debug)]
-pub struct ModelExecutor {
+pub struct CompiledModel {
     blocks: Vec<Box<dyn Block>>,
     connections: HashMap<usize, (u64, u64)>,
 }
 
-impl Block for ModelExecutor {
+impl Block for CompiledModel {
     fn init(&mut self) {
-        for b in self.blocks.iter_mut() {
+        for (i, b) in self.blocks.iter_mut().enumerate() {
             b.init();
         }
     }

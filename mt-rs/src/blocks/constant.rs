@@ -10,7 +10,7 @@ use crate::{
 use alloc::{format, string::String, vec, vec::Vec};
 
 #[cfg(feature = "dynamic")]
-pub const CONSTANT_INFO: BlockInfo = const {
+pub const CONSTANT_BLOCK: BlockInfo = const {
     use crate::dynamic::ArgumentType;
 
     BlockInfo {

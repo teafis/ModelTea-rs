@@ -6,4 +6,5 @@ pub use arithmetic::{
     ADD_BLOCK, AddBlock, DIV_BLOCK, DivBlock, MOD_BLOCK, MUL_BLOCK, ModBlock, MulBlock, SUB_BLOCK,
     SubBlock,
 };
-pub use constant::{CONSTANT_INFO, ConstantBlock};
+pub use constant::{CONSTANT_BLOCK, ConstantBlock};
+pub use variable::{VARIABLE_BLOCK, VariableBlock};
