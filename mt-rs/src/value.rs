@@ -8,6 +8,9 @@ pub struct ValueTypeMismatch;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ValueConversionError;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnknownTypeString;
+
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 #[repr(u32)]
 pub enum ValueType {
@@ -55,6 +58,27 @@ impl Display for ValueType {
             Self::F32 => write!(f, "f32"),
             Self::F64 => write!(f, "f64"),
         }
+    }
+}
+
+impl TryFrom<&str> for ValueType {
+    type Error = UnknownTypeString;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        Ok(match value {
+            "bool" => Self::BOOL,
+            "i8" => Self::I8,
+            "u8" => Self::U8,
+            "i16" => Self::I16,
+            "u16" => Self::U16,
+            "i32" => Self::I32,
+            "u32" => Self::U32,
+            "i64" => Self::I64,
+            "u64" => Self::U64,
+            "f32" => Self::F32,
+            "f64" => Self::F64,
+            _ => return Err(Self::Error {}),
+        })
     }
 }
 

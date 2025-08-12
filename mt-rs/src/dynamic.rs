@@ -8,6 +8,7 @@ use crate::{
     value::{ModelValue, Value, ValueType, ValueTypeMismatch},
 };
 use alloc::{boxed::Box, string::String, vec::Vec};
+use regex::Regex;
 use std::{collections::HashMap, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -351,9 +352,34 @@ static BLOCKS: LazyLock<HashMap<&'static str, &'static BlockInfo>> =
         )
     });
 
-pub fn create_block(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
+pub fn create_block_type(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
     if let Some(block) = BLOCKS.get(name) {
         block.map_funcs.create_func(ty)
+    } else {
+        Err(DynamicError)
+    }
+}
+
+pub fn create_block(name: &str) -> Result<Box<dyn DynamicBlock>, DynamicError> {
+    const NAME_REGEX: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^(?<name>\w+)<(?<type>\w+)>$").unwrap());
+
+    if let Some(val) = NAME_REGEX.captures(name) {
+        let block = match val.name("name") {
+            Some(v) => v.as_str(),
+            None => return Err(DynamicError),
+        };
+        let ty_name = match val.name("type") {
+            Some(v) => v.as_str(),
+            None => return Err(DynamicError),
+        };
+
+        let ty = match ValueType::try_from(ty_name) {
+            Ok(v) => v,
+            Err(_) => return Err(DynamicError),
+        };
+
+        create_block_type(block, ty)
     } else {
         Err(DynamicError)
     }
@@ -362,7 +388,7 @@ pub fn create_block(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, 
 #[cfg(test)]
 mod test {
     use crate::{
-        dynamic::{BLOCKS, create_block},
+        dynamic::{BLOCKS, create_block_type},
         value::ValueType,
     };
 
@@ -373,9 +399,9 @@ mod test {
 
             for t in ValueType::ALL_TYPES.iter().copied() {
                 if msk.has_type(t) {
-                    assert!(create_block(bn, t).is_ok());
+                    assert!(create_block_type(bn, t).is_ok());
                 } else {
-                    assert!(create_block(bn, t).is_err());
+                    assert!(create_block_type(bn, t).is_err());
                 }
             }
         }
@@ -383,17 +409,17 @@ mod test {
 
     #[test]
     fn create_add_block() {
-        assert!(create_block("add", ValueType::F32).is_ok());
-        assert!(create_block("add", ValueType::U32).is_ok());
-        assert!(create_block("add", ValueType::I8).is_ok());
-        assert!(create_block("add", ValueType::BOOL).is_err());
+        assert!(create_block_type("add", ValueType::F32).is_ok());
+        assert!(create_block_type("add", ValueType::U32).is_ok());
+        assert!(create_block_type("add", ValueType::I8).is_ok());
+        assert!(create_block_type("add", ValueType::BOOL).is_err());
     }
 
     #[test]
     fn create_sub_block() {
-        assert!(create_block("sub", ValueType::F32).is_ok());
-        assert!(create_block("sub", ValueType::U32).is_ok());
-        assert!(create_block("sub", ValueType::I8).is_ok());
-        assert!(create_block("sub", ValueType::BOOL).is_err());
+        assert!(create_block_type("sub", ValueType::F32).is_ok());
+        assert!(create_block_type("sub", ValueType::U32).is_ok());
+        assert!(create_block_type("sub", ValueType::I8).is_ok());
+        assert!(create_block_type("sub", ValueType::BOOL).is_err());
     }
 }

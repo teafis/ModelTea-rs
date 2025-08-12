@@ -1,10 +1,6 @@
 use std::collections::HashMap;
 
-use mt_rs::{
-    Block,
-    dynamic::create_block,
-    value::{Value, ValueType},
-};
+use mt_rs::{Block, value::ValueType};
 
 #[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
@@ -76,7 +72,7 @@ impl Model {
         }
     }
 
-    pub fn add_connection(&mut self, connection: (PortIdentifier, PortIdentifier)) {
+    pub fn add_connection(&mut self, from: PortIdentifier, to: PortIdentifier) {
         todo!()
     }
 

@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+regex = { version = "1.11", optional = true }
 
 [features]
 default = ["dynamic"]
-dynamic = []
+dynamic = ["dep:regex"]
