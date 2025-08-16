@@ -118,28 +118,58 @@ mod test {
         assert_eq!(block.value, unsafe { TEST_VAL });
     }
 
+    struct PtrRef<T: Copy> {
+        ptr: *mut T,
+    }
+
+    impl<T: Copy> PtrRef<T> {
+        fn new(val: T) -> Self {
+            Self {
+                ptr: Box::into_raw(Box::new(val)),
+            }
+        }
+
+        fn get_val(&mut self) -> T {
+            let b = unsafe { Box::from_raw(self.ptr) };
+            let tmp = *b;
+            self.ptr = Box::into_raw(b);
+            tmp
+        }
+
+        fn set_val(&mut self, val: T) {
+            let mut b = unsafe { Box::from_raw(self.ptr) };
+            *b = val;
+            self.ptr = Box::into_raw(b);
+        }
+    }
+
+    impl<T: Copy> Drop for PtrRef<T> {
+        fn drop(&mut self) {
+            if !self.ptr.is_null() {
+                drop(unsafe { Box::from_raw(self.ptr) });
+                self.ptr = core::ptr::null_mut();
+            }
+        }
+    }
+
     #[test]
     fn test_box_pointer() {
         let mut block = VariableBlock::<u32>::default();
-        let mut val = Box::new(0u32);
-        let mut ptr = Box::into_raw(val);
+        let mut ptr = PtrRef::new(0u32);
 
         block
-            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr)))
+            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr.ptr)))
             .unwrap();
         block.step();
 
-        val = unsafe { Box::from_raw(ptr) };
-        assert_eq!(block.value, *val);
-        *val = 5;
-        ptr = Box::into_raw(val);
+        assert_eq!(block.value, ptr.get_val());
+        ptr.set_val(5);
 
         block
-            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr)))
+            .set_parameter(DynamicParameter::Pointer(ValuePointer::U32(ptr.ptr)))
             .unwrap();
         block.step();
 
-        let val = unsafe { Box::from_raw(ptr) };
-        assert_eq!(block.value, *val);
+        assert_eq!(block.value, ptr.get_val());
     }
 }

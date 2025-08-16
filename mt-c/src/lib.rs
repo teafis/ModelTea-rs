@@ -38,7 +38,6 @@ impl ValueType {
                 Self::U64 => Ok(Value::U64(unsafe { *(ptr as *const u64) })),
                 Self::F32 => Ok(Value::F32(unsafe { *(ptr as *const f32) })),
                 Self::F64 => Ok(Value::F64(unsafe { *(ptr as *const f64) })),
-                _ => Err(()),
             }
         } else {
             Err(())

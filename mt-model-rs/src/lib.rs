@@ -1,23 +1,31 @@
+mod library;
+
 use std::collections::HashMap;
 
-use mt_rs::{Block, value::ValueType};
+use mt_rs::{Block, dynamic::DynamicBlock, value::ValueType};
 
-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Position {
+#[derive(
+    Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub struct BlockPosition {
     pub x: i64,
     pub y: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BlockInfo {
-    pos: Position,
-    name: Option<String>,
-    id: u64,
+    pub pos: BlockPosition,
+    pub name: Option<String>,
+    pub id: u64,
+}
+
+pub struct SavedModel {
+    info: BlockInfo,
 }
 
 #[derive(Debug)]
 pub struct ModelBlock {
-    block: Box<dyn Block>,
+    block: Box<dyn DynamicBlock>,
     info: BlockInfo,
 }
 
@@ -95,7 +103,7 @@ impl Model {
 
 #[derive(Debug)]
 pub struct CompiledModel {
-    blocks: Vec<Box<dyn Block>>,
+    blocks: Vec<Box<dyn DynamicBlock>>,
     connections: HashMap<usize, (u64, u64)>,
 }
 

@@ -336,21 +336,28 @@ pub(crate) use gen_block_func;
 pub(crate) use generate_all_funcs;
 pub(crate) use generate_numeric_funcs;
 
+static BLOCK_ARRAY: &'static [&'static BlockInfo] = &[
+    &ADD_BLOCK,
+    &SUB_BLOCK,
+    &MUL_BLOCK,
+    &DIV_BLOCK,
+    &MOD_BLOCK,
+    &CONSTANT_BLOCK,
+    &VARIABLE_BLOCK,
+];
+
 static BLOCKS: LazyLock<HashMap<&'static str, &'static BlockInfo>> =
     LazyLock::<HashMap<&'static str, &'static BlockInfo>>::new(|| {
-        HashMap::from(
-            [
-                &ADD_BLOCK,
-                &SUB_BLOCK,
-                &MUL_BLOCK,
-                &DIV_BLOCK,
-                &MOD_BLOCK,
-                &CONSTANT_BLOCK,
-                &VARIABLE_BLOCK,
-            ]
-            .map(|v| (v.name, v)),
-        )
+        let mut map = HashMap::new();
+        for info in BLOCK_ARRAY {
+            map.insert(info.name, *info);
+        }
+        map
     });
+
+pub fn get_block_info() -> &'static [&'static BlockInfo] {
+    return BLOCK_ARRAY;
+}
 
 pub fn create_block_type(name: &str, ty: ValueType) -> Result<Box<dyn DynamicBlock>, DynamicError> {
     if let Some(block) = BLOCKS.get(name) {
