@@ -1,6 +1,6 @@
 mod library;
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Display};
 
 use mt_rs::{Block, dynamic::DynamicBlock, value::ValueType};
 
@@ -33,6 +33,30 @@ pub struct ModelBlock {
 pub struct PortIdentifier {
     block: u64,
     port: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompileError {
+    trace: Vec<usize>,
+    message: String,
+}
+
+impl Display for CompileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {}
+}
+
+pub struct CompileInfo {
+    pub dt: f64,
+}
+
+pub trait LibraryBlock {
+    fn get_name(&self) -> String;
+    fn num_inports(&self) -> usize;
+    fn num_outports(&self) -> usize;
+    fn set_inport_type(&self, port: usize, ty: ValueType);
+    fn get_inport_type(&self, port: usize) -> Option<ValueType>;
+    fn get_outport_type(&self, port: usize) -> Option<ValueType>;
+    fn compile_model(&self, info: &CompileInfo) -> Result<Box<CompiledModel>, CompileError>;
 }
 
 #[derive(Debug)]
